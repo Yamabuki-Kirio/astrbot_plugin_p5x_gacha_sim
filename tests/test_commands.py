@@ -371,19 +371,46 @@ def test_draw_all_direct_and_plain_remaining(plugin,command):
 def test_draw_all_split_images_and_partial_last_row(plugin,monkeypatch):
     import io
     from PIL import Image
-    plugin.service.daily_pulls=57
+    plugin.service.daily_pulls=115
     plugin.config['enable_rendering']=True
     module=sys.modules[type(plugin).__module__]
     monkeypatch.setattr(module,'avatar_bytes',lambda event:None)
     output=run(plugin.direct_draw_all(Event('/抽卡')))
     assert len(output)==2
-    for result,rows in zip(output,[5,1]):
-        with Image.open(io.BytesIO(result[0])) as image:
-            assert image.size==(1920,88+873*rows)
-    assert plugin.store.total_pulls('qq','123')==57
+    with Image.open(io.BytesIO(output[0][0])) as image:
+        assert image.size==(1920,88+873*10)
+    assert '还剩 15 抽' in output[1]
+    assert plugin.store.total_pulls('qq','123')==100
+    assert plugin.service.quota_of('qq','123').remaining==15
+    output2=run(plugin.direct_draw_all(Event('/抽卡')))
+    assert len(output2)==1
+    with Image.open(io.BytesIO(output2[0][0])) as image:
+        assert image.size==(1920,88+873*2)
+    assert plugin.store.total_pulls('qq','123')==115
     assert plugin.service.quota_of('qq','123').remaining==0
     plugin.config['enable_plain_commands']=False
     assert run(plugin.handle_plain_commands(Event('抽卡')))==[]
+
+
+def test_draw_all_chains_refunds_into_six_row_single_image(plugin,monkeypatch):
+    import io
+    from PIL import Image
+    plugin.service.daily_pulls=40
+    plugin.config['enable_rendering']=True
+    module=sys.modules[type(plugin).__module__]
+    monkeypatch.setattr(module,'avatar_bytes',lambda event:None)
+    monkeypatch.setattr(plugin.service.mechanics,'pick_bonus_weapon',lambda *a,**kw:None)
+    calls=[0]
+    def owned(*args):
+        calls[0]+=1
+        return 1 if calls[0] in (1, 41) else 0
+    monkeypatch.setattr(plugin.store,'add_owned',owned)
+    output=run(plugin.direct_draw_all(Event('/抽卡 全角色池'),'全角色池'))
+    assert len(output)==1 and len(output[0])==1
+    with Image.open(io.BytesIO(output[0][0])) as image:
+        assert image.size==(1920,88+873*6)
+    assert plugin.store.total_pulls('qq','123')==60
+    assert plugin.service.quota_of('qq','123').remaining==0
 
 
 def test_fifty_draw_renders_single_five_row_composite_image(plugin,monkeypatch):

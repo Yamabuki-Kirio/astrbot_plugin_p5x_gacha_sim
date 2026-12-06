@@ -1977,9 +1977,9 @@ class Renderer:
         summary="",
         overflow_bonus: int = 0,
     ):
-        """1至50抽按至多十张一行（最多5排）合成单图。"""
-        if not 1 <= len(results) <= 50:
-            raise ValueError("批量结果必须为1至50抽")
+        """1至100抽按至多十张一行（最多10排）合成单图。"""
+        if not 1 <= len(results) <= 100:
+            raise ValueError("批量结果必须为1至100抽")
         pages = (len(results) + 9) // 10
         header_height = 88
         canvas = Image.new("RGB", (DESIGN_W, header_height + DESIGN_H * pages), (7, 10, 22))

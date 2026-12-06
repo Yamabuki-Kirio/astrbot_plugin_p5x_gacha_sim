@@ -407,7 +407,7 @@ p5x 保底
 
 ## 维护与开发
 
-- [更新记录：v0.3.14](UPDATE-v0.3.14.md) · [v0.3.13](UPDATE-v0.3.13.md) · [v0.3.12](UPDATE-v0.3.12.md) · [v0.3.11](UPDATE-v0.3.11.md) · [v0.3.10](UPDATE-v0.3.10.md) · [v0.3.9](UPDATE-v0.3.9.md) · [v0.3.6](UPDATE-v0.3.6.md) · [v0.3.5](UPDATE-v0.3.5.md) · [v0.3.4](UPDATE-v0.3.4.md) · [v0.3.3](UPDATE-v0.3.3.md) · [v0.3.2](UPDATE-v0.3.2.md) · [v0.3.1](UPDATE-v0.3.1.md) · [v0.3.0](UPDATE-v0.3.0.md) · [v0.2.1](UPDATE-v0.2.1.md) · [v0.2.0](UPDATE-v0.2.0.md)
+- [更新记录：v0.3.15](UPDATE-v0.3.15.md) · [v0.3.14](UPDATE-v0.3.14.md) · [v0.3.13](UPDATE-v0.3.13.md) · [v0.3.12](UPDATE-v0.3.12.md) · [v0.3.11](UPDATE-v0.3.11.md) · [v0.3.10](UPDATE-v0.3.10.md) · [v0.3.9](UPDATE-v0.3.9.md) · [v0.3.6](UPDATE-v0.3.6.md) · [v0.3.5](UPDATE-v0.3.5.md) · [v0.3.4](UPDATE-v0.3.4.md) · [v0.3.3](UPDATE-v0.3.3.md) · [v0.3.2](UPDATE-v0.3.2.md) · [v0.3.1](UPDATE-v0.3.1.md) · [v0.3.0](UPDATE-v0.3.0.md) · [v0.2.1](UPDATE-v0.2.1.md) · [v0.2.0](UPDATE-v0.2.0.md)
 - [素材说明](assets/README.md) · [图层说明](assets/character_layers/README.md) · [数据与素材准备清单](docs/准备清单.md)
 - 卡池配置：`data/banners.json`；角色／武器条目：`data/items/`。
 - 角色定位：`assets/character_layers/placement.json`；低星人格面具定位：`assets/persona_placement.json`。
@@ -437,4 +437,4 @@ python tools/review_placements.py
 
 ### 抽完现有额度
 
-`/抽卡 [角色名或卡池]` 抽完当前全部剩余额度，支持不足十抽的尾数，默认全限定综合池。支持 `/p5x 抽卡`；开启无斜杠后支持 `抽卡`。本次满阶返还保留，不循环追加。每图最多50抽，更多结果分图发送。
+`/抽卡 [角色名或卡池]` 抽完当前全部剩余额度（并在同一事务内自动顺延抽取途中触发满阶返还的新增抽数），支持不足十抽的尾数，默认全限定综合池。支持 `/p5x 抽卡`；开启无斜杠后支持 `抽卡`。单图与单次上限最多 **100 抽（10 排）**，防止全满阶无限返还循环；超出部分保留在今日剩余额度中，可继续发送 `/抽卡`。

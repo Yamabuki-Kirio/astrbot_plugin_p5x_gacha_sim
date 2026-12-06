@@ -494,8 +494,13 @@ def test_render_multi_up_to_fifty_pulls_and_refund_badge(registry, renderer):
     )
     assert top_diff.getbbox() is not None
 
-    with pytest.raises(ValueError, match="1至50抽"):
-        renderer.render_multi(fifty + [base[0]])
+    hundred = [base[i % len(base)] for i in range(100)]
+    assert renderer.render_multi(hundred[:60], summary="60连抽").size == (DESIGN_W, 88 + DESIGN_H * 6)
+    assert renderer.render_multi(hundred[:70], summary="70连抽").size == (DESIGN_W, 88 + DESIGN_H * 7)
+    assert renderer.render_multi(hundred, summary="100连抽").size == (DESIGN_W, 88 + DESIGN_H * 10)
+
+    with pytest.raises(ValueError, match="1至100抽"):
+        renderer.render_multi(hundred + [base[0]])
 
     plain_10 = renderer.render_ten(base)
     badged_10 = renderer.render_ten(base, overflow_bonus=10)

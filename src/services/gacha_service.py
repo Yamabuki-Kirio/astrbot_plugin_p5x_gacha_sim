@@ -70,6 +70,9 @@ class DrawOutcome:
         return display, unrendered
 
 
+MAX_DRAW_ALL_PULLS = 100
+
+
 class GachaService:
     def __init__(self, registry: Registry, store: Store, record_history: bool = True,
                  daily_pulls: int = 10, signin_bonus: int = 10, clock=None):
@@ -94,67 +97,99 @@ class GachaService:
             raise ValueError("只支持单抽、十连、二十连、三十连、四十连或五十连")
         return self._draw(platform_id, user_id, banner, count)
 
-    def draw_all(self, platform_id, user_id, banner):
-        """只消耗加锁时的现有额度，本次返还留待下次。"""
-        return self._draw(platform_id, user_id, banner, None)
+    def draw_all(self, platform_id, user_id, banner, max_pulls: int = MAX_DRAW_ALL_PULLS):
+        """消耗全部剩余额度，并自动顺延抽取途中触发满阶返还的抽数（单次上限默认 100 抽防死循环）。"""
+        return self._draw(platform_id, user_id, banner, None, max_pulls=max_pulls)
 
-    def _draw(self, platform_id, user_id, banner, count):
+    def _draw(self, platform_id, user_id, banner, count, max_pulls: int = MAX_DRAW_ALL_PULLS):
         if not banner.enabled:
             raise ValueError(f"卡池「{banner.name}」已停用")
         started = time.perf_counter()
+        chain_refunds = count is None
         with self._lock, self.store.transaction():
             quota = self.quota_of(platform_id, user_id)
-            if count is None:
-                count = quota.remaining
-                if count == 0:
+            if chain_refunds:
+                if quota.remaining == 0:
                     raise ValueError("今日剩余 0 抽；未签到可发送 /签到 领取奖励，已签到请等待北京时间零点刷新。")
-            if quota.remaining < count:
-                tip = "可发送 /签到 领取今日奖励。" if not quota.signed else "今日已签到，请在北京时间零点刷新后再来。"
-                raise ValueError(f"今日剩余 {quota.remaining} 抽，本次需要 {count} 抽。{tip}")
+                to_draw = min(quota.remaining, max(1, int(max_pulls)))
+            else:
+                if quota.remaining < count:
+                    tip = "可发送 /签到 领取今日奖励。" if not quota.signed else "今日已签到，请在北京时间零点刷新后再来。"
+                    raise ValueError(f"今日剩余 {quota.remaining} 抽，本次需要 {count} 抽。{tip}")
+                to_draw = count
+
             state = self.store.load_state(platform_id, user_id, banner.pity_group)
             owned_rows = self.store.owned_items(platform_id, user_id)
             seen = {row['item_id'] for row in owned_rows}
-            owned_chars = {row['item_id'] for row in owned_rows if row['item_id'].startswith('char:')}
-            owned_copies = {row['item_id']: row['copies'] for row in owned_rows}
-            try:
-                results, new_state = self.mechanics.pull_many(
-                    banner, state, count, owned_chars=owned_chars, owned_copies=owned_copies
-                )
-            except TypeError:
-                results, new_state = self.mechanics.pull_many(banner, state, count)
-            for index, result in enumerate(results):
-                if collectible(result.item) and result.item.id.startswith('char:') and result.item.id not in seen:
-                    results[index] = replace(result, is_new=True)
-                    seen.add(result.item.id)
-            bonus_weapons: list[PullResult] = []
+            live_chars = {row['item_id'] for row in owned_rows if row['item_id'].startswith('char:')}
+            live_copies = {row['item_id']: row['copies'] for row in owned_rows}
             pick_bonus = getattr(self.mechanics, "pick_bonus_weapon", None)
-            if callable(pick_bonus):
-                live_chars = set(owned_chars)
-                live_copies = dict(owned_copies)
-                for result in results:
+
+            all_results: list[PullResult] = []
+            all_bonus_weapons: list[PullResult] = []
+            total_drawn = 0
+            total_overflow = 0
+            remaining = quota.remaining
+
+            while to_draw > 0:
+                try:
+                    batch_results, state = self.mechanics.pull_many(
+                        banner, state, to_draw, owned_chars=set(live_chars), owned_copies=dict(live_copies)
+                    )
+                except TypeError:
+                    batch_results, state = self.mechanics.pull_many(banner, state, to_draw)
+
+                batch_bonuses: list[PullResult] = []
+                for idx, result in enumerate(batch_results):
+                    seq_index = total_drawn + result.index
+                    is_new_char = (
+                        collectible(result.item)
+                        and result.item.id.startswith('char:')
+                        and result.item.id not in seen
+                    )
+                    updated = replace(result, index=seq_index, is_new=True if is_new_char else result.is_new)
+                    batch_results[idx] = updated
+                    if is_new_char:
+                        seen.add(result.item.id)
+
                     live_copies[result.item.id] = live_copies.get(result.item.id, 0) + 1
                     if result.item.id.startswith('char:'):
                         live_chars.add(result.item.id)
-                    if result.rarity == 5 and result.item.id.startswith('char:'):
+                    if callable(pick_bonus) and result.rarity == 5 and result.item.id.startswith('char:'):
                         bonus_item = pick_bonus(banner, live_chars, live_copies)
                         if bonus_item is not None:
-                            is_new = bonus_item.id not in seen
-                            if is_new:
+                            is_new_wp = bonus_item.id not in seen
+                            if is_new_wp:
                                 seen.add(bonus_item.id)
                             live_copies[bonus_item.id] = live_copies.get(bonus_item.id, 0) + 1
-                            bonus_weapons.append(
+                            batch_bonuses.append(
                                 PullResult(
                                     item=bonus_item,
                                     rarity=5,
                                     is_up=False,
-                                    index=result.index,
+                                    index=seq_index,
                                     pity5_after=result.pity5_after,
                                     pity4_after=result.pity4_after,
-                                    is_new=is_new,
+                                    is_new=is_new_wp,
                                 )
                             )
-            all_granted = results + bonus_weapons
-            self.store.save_state(platform_id, user_id, banner.pity_group, new_state)
+
+                batch_granted = batch_results + batch_bonuses
+                batch_overflow = sum(
+                    self.store.add_owned(platform_id, user_id, r.item) for r in batch_granted
+                ) * 10
+                total_drawn += to_draw
+                total_overflow += batch_overflow
+                remaining = remaining - to_draw + batch_overflow
+                all_results.extend(batch_results)
+                all_bonus_weapons.extend(batch_bonuses)
+
+                if not chain_refunds or remaining <= 0 or total_drawn >= max_pulls:
+                    break
+                to_draw = min(remaining, max_pulls - total_drawn)
+
+            all_granted = all_results + all_bonus_weapons
+            self.store.save_state(platform_id, user_id, banner.pity_group, state)
             if self.record_history:
                 self.store.add_history(
                     platform_id,
@@ -162,18 +197,19 @@ class GachaService:
                     banner.id,
                     [(r.item.id, r.item.name, r.rarity, r.is_up) for r in all_granted if collectible(r.item)],
                 )
-            overflow_bonus = sum(self.store.add_owned(platform_id, user_id, r.item) for r in all_granted) * 10
-            self.store.save_daily(platform_id, user_id, quota.day, quota.used + count,
-                                  quota.bonus + overflow_bonus, quota.signed)
+            self.store.save_daily(
+                platform_id, user_id, quota.day, quota.used + total_drawn,
+                quota.bonus + total_overflow, quota.signed,
+            )
         return DrawOutcome(
             banner=banner,
-            results=results,
-            state=new_state,
-            cost=banner.cost * count,
+            results=all_results,
+            state=state,
+            cost=banner.cost * total_drawn,
             elapsed_ms=int((time.perf_counter() - started) * 1000),
-            remaining=quota.remaining-count+overflow_bonus,
-            overflow_bonus=overflow_bonus,
-            bonus_weapons=bonus_weapons,
+            remaining=remaining,
+            overflow_bonus=total_overflow,
+            bonus_weapons=all_bonus_weapons,
         )
 
     # ------------------------------------------------------------------

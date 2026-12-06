@@ -282,15 +282,38 @@ def test_multi_draw_cannot_spend_future_duplicate_rewards(env,monkeypatch):
     for invalid in (True,20.0,0,11,60):
         with pytest.raises(ValueError):s.draw('qq','u',r.banner('char_all_limited'),invalid)
 
-def test_draw_all_uses_remainder_and_preserves_new_refunds(env, monkeypatch):
-    r,store,s,_=env
-    s.daily_pulls=17
-    monkeypatch.setattr(store,'add_owned',lambda *args:1)
-    outcome=s.draw_all('qq','u',r.banner('char_all_limited'))
-    assert len(outcome.results)==17
-    assert outcome.overflow_bonus==170
-    assert outcome.remaining==170
-    assert store.total_pulls('qq','u')==17
+def test_draw_all_chains_refunds_and_caps_at_max_pulls(env, monkeypatch):
+    r, store, s, _ = env
+    banner = r.banner('char_all_limited')
+
+    # 1. 从 40 抽开始：第一轮返还 10 抽 → 自动续抽 10 → 第二轮再返还 10 抽 → 自动续抽至 60 抽收手
+    s.daily_pulls = 40
+    refund_schedule = [1, 0] + [0] * 38 + [1] + [0] * 9
+    idx = [0]
+    def scheduled_owned(*args):
+        i = idx[0]
+        idx[0] += 1
+        return refund_schedule[i] if i < len(refund_schedule) else 0
+    # 屏蔽附赠武器对 add_owned 调用次数的影响
+    monkeypatch.setattr(s.mechanics, 'pick_bonus_weapon', lambda *a, **kw: None)
+    monkeypatch.setattr(store, 'add_owned', scheduled_owned)
+    outcome = s.draw_all('qq', 'chained', banner)
+    assert len(outcome.results) == 60
+    assert [res.index for res in outcome.results] == list(range(1, 61))
+    assert outcome.overflow_bonus == 20
+    assert outcome.remaining == 0
+    assert store.total_pulls('qq', 'chained') == 60
+
+    # 2. 无限返还防死循环保护：17 抽不断返还，单次 /抽卡 上限 100 抽（10排），余下返还保留在今日额度
+    s.daily_pulls = 17
+    monkeypatch.setattr(store, 'add_owned', lambda *args: 1)
+    capped = s.draw_all('qq', 'u', banner)
+    assert len(capped.results) == 100
+    assert [res.index for res in capped.results] == list(range(1, 101))
+    assert capped.overflow_bonus == 1000
+    assert capped.remaining == 917
+    assert store.total_pulls('qq', 'u') == 100
+    assert s.quota_of('qq', 'u').remaining == 917
 
 
 def test_draw_all_concurrent_cannot_reuse_existing_budget(env):

@@ -41,7 +41,7 @@ HELP_TEXT = """P5X 模拟抽卡
 /抽卡次数           查看今日剩余抽数和签到状态
 /刷新               白名单管理员为所有已登记用户增加10抽
 /二十连、/三十连、/四十连、/五十连 [角色名|卡池]  批量抽取
-/抽卡 [角色名|卡池]  抽完当前剩余额度，默认全限定综合池（出5★角色同步赠5★武器，优先已有角色）
+/抽卡 [角色名|卡池]  抽完当前全部额度（含触发满阶返还自动顺延，单次最多100抽/10排合图）
 /十连 [角色名|别名]  默认全限定综合池（出5★同步赠5★武器），指定名字抽对应 UP 池
 /十连 全角色池       仅抽全限定角色池
 /十连 武器池         全限定武器池（优先已有角色专武）
@@ -512,8 +512,9 @@ class P5XGachaPlugin(Star):
         if banner is None:
             yield event.plain_result(self.registry.selection_error(target))
             return
+        requested_all = count is None
         try:
-            if count is None:
+            if requested_all:
                 outcome = await asyncio.to_thread(
                     self.service.draw_all, self._platform(event), str(event.get_sender_id()), banner)
                 count = len(outcome.results)
@@ -551,10 +552,10 @@ class P5XGachaPlugin(Star):
         summary = (f"{count}连抽 · 5★×{len(outcome.five_stars)}{bonus_part} · 4★×{len(outcome.four_stars)}"
                    f" · 满阶返还{outcome.overflow_bonus}抽 · 全部结算值")
         rendered_any = False
-        for offset in range(0, count, 50):
-            batch_display = display[offset:offset + 50]
-            batch_raw = outcome.results[offset:offset + 50]
-            batch_summary = summary if count <= 50 else f"{summary} · 第{offset+1}—{offset+len(batch_raw)}抽"
+        for offset in range(0, count, 100):
+            batch_display = display[offset:offset + 100]
+            batch_raw = outcome.results[offset:offset + 100]
+            batch_summary = summary if count <= 100 else f"{summary} · 第{offset+1}—{offset+len(batch_raw)}抽"
             chain = await self._render(lambda: self.renderer.render_multi(
                 batch_display, banner, user_name=display_name(event), avatar=avatar,
                 footer=footer, summary=batch_summary, overflow_bonus=outcome.overflow_bonus))
@@ -570,6 +571,10 @@ class P5XGachaPlugin(Star):
         if rendered_any and unrendered:
             names = self.service.format_bonus_names(unrendered)
             yield event.plain_result(f"🎁 出金同步获得 5★ 武器：{names}（已收录至队伍）")
+        if rendered_any and requested_all and outcome.remaining > 0:
+            yield event.plain_result(
+                f"已自动顺延抽满单次上限 {count} 抽；今日还剩 {outcome.remaining} 抽返还额度，可继续发送 /抽卡。"
+            )
 
     @p5x_group.command("保底", priority=1)
     async def cmd_pity(self, event: AstrMessageEvent, target: str = ""):

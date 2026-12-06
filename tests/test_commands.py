@@ -241,6 +241,14 @@ def test_overflow_notice_and_remaining_in_image_path(plugin,monkeypatch):
     assert result[0]==['image']
     assert '返还 100 抽' in result[1] and '剩余 100 抽' in result[1]
     assert '今日剩余100抽' in captured['footer']
+    assert captured['overflow_bonus'] == 100
+
+    multi_cap={}
+    monkeypatch.setattr(plugin.renderer,'render_multi',lambda *a,**kw:multi_cap.update(kw))
+    plugin.service.daily_pulls=50
+    result50=run(plugin.direct_fifty(Event('/五十连 全角色池')))
+    assert result50[0]==['image']
+    assert multi_cap['overflow_bonus'] == 500
 
 
 def test_pool_help_serves_bundled_image_without_rendering_or_database(plugin):
@@ -299,7 +307,7 @@ def test_plain_signin_quota_help_team_and_admin(plugin):
     assert run(plugin.handle_plain_commands(Event('十连'))) == []
 
 
-@pytest.mark.parametrize('count,method,label', [(20,'direct_twenty','二十连'),(30,'direct_thirty','三十连'),(40,'direct_forty','四十连')])
+@pytest.mark.parametrize('count,method,label', [(20,'direct_twenty','二十连'),(30,'direct_thirty','三十连'),(40,'direct_forty','四十连'),(50,'direct_fifty','五十连')])
 def test_multi_draw_command_counts_and_exact_plain_match(plugin,count,method,label):
     event=Event('/'+label+' 哈姆子')
     output=run(getattr(plugin,method)(event,'哈姆子'))
@@ -369,10 +377,24 @@ def test_draw_all_split_images_and_partial_last_row(plugin,monkeypatch):
     monkeypatch.setattr(module,'avatar_bytes',lambda event:None)
     output=run(plugin.direct_draw_all(Event('/抽卡')))
     assert len(output)==2
-    for result,rows in zip(output,[4,2]):
+    for result,rows in zip(output,[5,1]):
         with Image.open(io.BytesIO(result[0])) as image:
             assert image.size==(1920,88+873*rows)
     assert plugin.store.total_pulls('qq','123')==57
     assert plugin.service.quota_of('qq','123').remaining==0
     plugin.config['enable_plain_commands']=False
     assert run(plugin.handle_plain_commands(Event('抽卡')))==[]
+
+
+def test_fifty_draw_renders_single_five_row_composite_image(plugin,monkeypatch):
+    import io
+    from PIL import Image
+    plugin.service.daily_pulls=50
+    plugin.config['enable_rendering']=True
+    module=sys.modules[type(plugin).__module__]
+    monkeypatch.setattr(module,'avatar_bytes',lambda event:None)
+    output=run(plugin.direct_fifty(Event('/五十连')))
+    assert len(output)==1 and len(output[0])==1
+    with Image.open(io.BytesIO(output[0][0])) as image:
+        assert image.size==(1920,88+873*5)
+    assert plugin.store.total_pulls('qq','123')==50

@@ -1750,6 +1750,72 @@ class Renderer:
             name_font = self.font(size)
         draw.text((x0 + 30, y0 + 58), name, font=name_font, fill=(250, 251, 255))
 
+    @staticmethod
+    def _refund_badge_text(overflow_bonus: int) -> str:
+        if overflow_bonus <= 0:
+            return ""
+        if overflow_bonus == 10:
+            return "触发保底返还了十抽"
+        return f"触发保底返还了 {overflow_bonus} 抽"
+
+    def _draw_refund_badge(
+        self,
+        canvas: Image.Image,
+        overflow_bonus: int,
+        *,
+        right_x: int,
+        top_y: int,
+        height: int = 48,
+        font_size: int = 24,
+    ) -> int:
+        """在右上角或批量头栏绘制 P5X 斜切金边返还提示条，返回占据宽度。"""
+        text = self._refund_badge_text(overflow_bonus)
+        if not text:
+            return 0
+        skew = 12
+        font = self.font(font_size)
+        is_rgba = canvas.mode == "RGBA"
+        overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
+        text_w = draw.textlength(text, font=font)
+        pad_l, pad_r = 34, 24
+        bw = round(text_w) + pad_l + pad_r
+        bx = max(16, right_x - bw)
+        by = top_y
+        bh = height
+        draw.polygon(
+            [(bx + skew + 4, by + 4), (bx + bw + 4, by + 4),
+             (bx + bw - skew + 4, by + bh + 4), (bx + 4, by + bh + 4)],
+            fill=(0, 0, 0, 165),
+        )
+        draw.polygon(
+            [(bx + skew, by), (bx + bw, by),
+             (bx + bw - skew, by + bh), (bx, by + bh)],
+            fill=(10, 14, 30, 238),
+        )
+        draw.polygon(
+            [(bx + skew, by), (bx + skew + 12, by),
+             (bx + 12, by + bh), (bx, by + bh)],
+            fill=(255, 206, 86, 255),
+        )
+        draw.line([(bx + skew, by), (bx + bw, by)], fill=(255, 214, 110, 220), width=2)
+        draw.line([(bx, by + bh), (bx + bw - skew, by + bh)], fill=(255, 196, 66, 170), width=2)
+        draw.text(
+            (bx + pad_l, by + bh // 2),
+            text,
+            font=font,
+            fill=(255, 232, 152, 255),
+            anchor="lm",
+            stroke_width=1,
+            stroke_fill=(8, 10, 20, 220),
+        )
+        if is_rgba:
+            canvas.alpha_composite(overlay)
+        else:
+            composited = Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB")
+            canvas.paste(composited)
+        return bw
+
     # ------------------------------------------------------------------
     # 对外接口
     # ------------------------------------------------------------------
@@ -1765,11 +1831,13 @@ class Renderer:
         avatar: bytes | None = None,
         batch_label: str = "",
         show_user_panel: bool = True,
+        overflow_bonus: int = 0,
     ) -> Image.Image:
         if size != (DESIGN_W, DESIGN_H):
             # 先在设计坐标完成构图，再等比缩放/留边；不改变立绘定位算法。
             full = self.render_ten(results, banner, user_name, footer, show_new, caption,
-                                   avatar=avatar, batch_label=batch_label, show_user_panel=show_user_panel)
+                                   avatar=avatar, batch_label=batch_label, show_user_panel=show_user_panel,
+                                   overflow_bonus=overflow_bonus)
             return ImageOps.pad(full, size, Image.Resampling.LANCZOS, color=(5,6,9))
         canvas = self._background(size)
         scale = self._scale(size)
@@ -1870,6 +1938,16 @@ class Renderer:
                          fill=(0, 57, 240, 255))
             draw.text((bx + 32, by + bh // 2), batch_label, font=font, fill=(235, 239, 255), anchor="lm")
 
+        if overflow_bonus > 0:
+            self._draw_refund_badge(
+                canvas,
+                overflow_bonus,
+                right_x=canvas.width - 32,
+                top_y=22,
+                height=48,
+                font_size=25,
+            )
+
         return canvas.convert("RGB")
 
     @staticmethod
@@ -1889,10 +1967,19 @@ class Renderer:
         black = Image.new("RGBA", canvas.size, (2, 2, 4, 255))
         canvas.paste(black, (0, 0), borders)
 
-    def render_multi(self, results, banner=None, user_name="", footer="", avatar=None, summary=""):
-        """1至40抽按至多十张一行合成单图。"""
-        if not 1 <= len(results) <= 40:
-            raise ValueError("批量结果必须为1至40抽")
+    def render_multi(
+        self,
+        results,
+        banner=None,
+        user_name="",
+        footer="",
+        avatar=None,
+        summary="",
+        overflow_bonus: int = 0,
+    ):
+        """1至50抽按至多十张一行（最多5排）合成单图。"""
+        if not 1 <= len(results) <= 50:
+            raise ValueError("批量结果必须为1至50抽")
         pages = (len(results) + 9) // 10
         header_height = 88
         canvas = Image.new("RGB", (DESIGN_W, header_height + DESIGN_H * pages), (7, 10, 22))
@@ -1900,7 +1987,23 @@ class Renderer:
         draw.polygon([(0, header_height - 8), (DESIGN_W, header_height - 8),
                       (DESIGN_W, header_height), (0, header_height)], fill=(0, 38, 196))
         draw.polygon([(36, 18), (48, 18), (38, 66), (26, 66)], fill=(0, 57, 240))
-        draw.text((64, 42), summary, font=self.font(30), fill=(242, 245, 255), anchor="lm")
+        badge_w = 0
+        if overflow_bonus > 0:
+            badge_w = self._draw_refund_badge(
+                canvas,
+                overflow_bonus,
+                right_x=DESIGN_W - 28,
+                top_y=16,
+                height=48,
+                font_size=26,
+            )
+        summary_size = 30
+        summary_font = self.font(summary_size)
+        max_summary_w = DESIGN_W - 64 - (badge_w + 56 if badge_w else 36)
+        while summary_size > 20 and draw.textlength(summary, font=summary_font) > max_summary_w:
+            summary_size -= 1
+            summary_font = self.font(summary_size)
+        draw.text((64, 42), summary, font=summary_font, fill=(242, 245, 255), anchor="lm")
         for page in range(pages):
             label = f"第{page+1}/{pages}组 · 第{page*10+1}—{min((page+1)*10, len(results))}抽"
             row = self.render_ten(results[page*10:(page+1)*10], banner,
@@ -1917,6 +2020,7 @@ class Renderer:
         footer: str = "",
         size: tuple[int, int] = (1200, 905),
         avatar: bytes | None = None,
+        overflow_bonus: int = 0,
     ) -> Image.Image:
         canvas = self._background(size)
         scale = 1.0
@@ -1961,6 +2065,15 @@ class Renderer:
             self._new_sticker(canvas, shifted.quad[0][0], shifted.quad[0][1], 1)
         self._single_nameplate(canvas, result)
         self._user_panel(canvas, user_name, footer, avatar)
+        if overflow_bonus > 0:
+            self._draw_refund_badge(
+                canvas,
+                overflow_bonus,
+                right_x=canvas.width - 28,
+                top_y=22,
+                height=44,
+                font_size=22,
+            )
         return canvas.convert("RGB")
 
 

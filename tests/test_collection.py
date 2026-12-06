@@ -266,7 +266,7 @@ def test_insufficient_quota_does_not_anticipate_duplicate_refunds(env):
     assert store.total_pulls('qq','u')==0
 
 
-@pytest.mark.parametrize('count',[20,30,40])
+@pytest.mark.parametrize('count',[20,30,40,50])
 def test_bulk_duplicates_cap_and_refund_across_rows(env,count):
     r,store,s=env
     s.daily_pulls=count

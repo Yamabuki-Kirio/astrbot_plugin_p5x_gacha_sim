@@ -472,3 +472,41 @@ def test_gold_cards_taller_than_low_and_shorter_than_five_in_all_slots():
         assert abs(gold.height / DESIGN_H - .82)<.001
         assert five.top < gold.top
         assert gold.quad[3][1] < five.quad[3][1]
+
+
+def test_render_multi_up_to_fifty_pulls_and_refund_badge(registry, renderer):
+    from PIL import ImageChops
+
+    assert renderer._refund_badge_text(0) == ""
+    assert renderer._refund_badge_text(10) == "触发保底返还了十抽"
+    assert renderer._refund_badge_text(20) == "触发保底返还了 20 抽"
+
+    base = _mixed(registry)
+    fifty = [base[i % len(base)] for i in range(50)]
+    plain_50 = renderer.render_multi(fifty, summary="50连抽 · 测试")
+    badged_50 = renderer.render_multi(fifty, summary="50连抽 · 测试", overflow_bonus=10)
+    assert plain_50.size == (DESIGN_W, 88 + DESIGN_H * 5)
+    assert badged_50.size == (DESIGN_W, 88 + DESIGN_H * 5)
+    # 顶栏右侧绘制了「触发保底返还了十抽」提示条，像素发生明显变化且下方卡片区不受影响
+    top_diff = ImageChops.difference(
+        plain_50.crop((DESIGN_W - 420, 0, DESIGN_W, 88)),
+        badged_50.crop((DESIGN_W - 420, 0, DESIGN_W, 88)),
+    )
+    assert top_diff.getbbox() is not None
+
+    with pytest.raises(ValueError, match="1至50抽"):
+        renderer.render_multi(fifty + [base[0]])
+
+    plain_10 = renderer.render_ten(base)
+    badged_10 = renderer.render_ten(base, overflow_bonus=10)
+    assert ImageChops.difference(
+        plain_10.crop((DESIGN_W - 420, 0, DESIGN_W, 90)),
+        badged_10.crop((DESIGN_W - 420, 0, DESIGN_W, 90)),
+    ).getbbox() is not None
+
+    plain_1 = renderer.render_single(base[0])
+    badged_1 = renderer.render_single(base[0], overflow_bonus=10)
+    assert ImageChops.difference(
+        plain_1.crop((800, 0, 1200, 90)),
+        badged_1.crop((800, 0, 1200, 90)),
+    ).getbbox() is not None

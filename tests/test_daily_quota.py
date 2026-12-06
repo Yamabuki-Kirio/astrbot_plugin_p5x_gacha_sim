@@ -248,7 +248,7 @@ def test_refresh_zero_remains_plus_ten_after_limit_reduced(env):
     assert s.quota_of('qq','u').remaining==10
 
 
-@pytest.mark.parametrize('count',[20,30,40])
+@pytest.mark.parametrize('count',[20,30,40,50])
 def test_multi_draw_atomic_success_and_rollback(env,monkeypatch,count):
     r,store,s,_=env
     s.daily_pulls=100
@@ -279,7 +279,7 @@ def test_multi_draw_cannot_spend_future_duplicate_rewards(env,monkeypatch):
     s.daily_pulls=10
     with pytest.raises(ValueError,match='本次需要 20 抽'):
         s.draw('qq','u',r.banner('char_all_limited'),20)
-    for invalid in (True,20.0,0,11,50):
+    for invalid in (True,20.0,0,11,60):
         with pytest.raises(ValueError):s.draw('qq','u',r.banner('char_all_limited'),invalid)
 
 def test_draw_all_uses_remainder_and_preserves_new_refunds(env, monkeypatch):

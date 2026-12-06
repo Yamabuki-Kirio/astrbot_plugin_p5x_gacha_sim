@@ -90,8 +90,8 @@ class GachaService:
 
     # ------------------------------------------------------------------
     def draw(self, platform_id: str, user_id: str, banner: Banner, count: int) -> DrawOutcome:
-        if isinstance(count, bool) or not isinstance(count, int) or count not in (1, 10, 20, 30, 40):
-            raise ValueError("只支持单抽、十连、二十连、三十连或四十连")
+        if isinstance(count, bool) or not isinstance(count, int) or count not in (1, 10, 20, 30, 40, 50):
+            raise ValueError("只支持单抽、十连、二十连、三十连、四十连或五十连")
         return self._draw(platform_id, user_id, banner, count)
 
     def draw_all(self, platform_id, user_id, banner):
@@ -250,7 +250,7 @@ class GachaService:
         return "、".join(f"{name} ×{n}" if n > 1 else name for name, n in counts.items())
 
     def format_ten(self, outcome: DrawOutcome) -> str:
-        label = {10: "十连", 20: "二十连", 30: "三十连", 40: "四十连"}.get(len(outcome.results), f"{len(outcome.results)}抽")
+        label = {10: "十连", 20: "二十连", 30: "三十连", 40: "四十连", 50: "五十连"}.get(len(outcome.results), f"{len(outcome.results)}抽")
         lines = [f"【{outcome.banner.name}】{label}结果"]
         for index, result in enumerate(outcome.results, 1):
             lines.append(f"{index:>2}. {self.format_result_line(result)}")

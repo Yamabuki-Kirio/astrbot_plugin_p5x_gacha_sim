@@ -24,10 +24,10 @@ def generate(destination):
     out.mkdir(parents=True, exist_ok=True)
     registry, renderer = Registry.load(), Renderer()
     for number, (four, five, low) in enumerate(CASES, 1):
-        # 直接按从左到右的卡位顺序排布，与参考图左右两侧及中央高星位置一致。
-        picks = [(registry.items["persona:"+name], registry.items["persona:"+name].rarity) for name in low[:4]]
-        picks += [(registry.items["char:"+four], 4), (registry.items["char:"+five], 5)]
-        picks += [(registry.items["persona:"+name], registry.items["persona:"+name].rarity) for name in low[4:]]
+        # 运行时低星从外向内填充，还原参考图左右两侧的结果顺序。
+        low_order = [low[i] for i in (0, 7, 1, 6, 2, 5, 3, 4)]
+        picks = [(registry.items["char:"+four], 4), (registry.items["char:"+five], 5)]
+        picks += [(registry.items["persona:"+name], registry.items["persona:"+name].rarity) for name in low_order]
         results = [PullResult(item, rarity, False, n+1, 4, 0) for n, (item, rarity) in enumerate(picks)]
         renderer.render_ten(results).save(out / f"reference_{number:02}.jpg", quality=94)
         if number == 4:

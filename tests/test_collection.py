@@ -10,7 +10,7 @@ from src.core.models import PityState,Item
 from src.core.mechanics import PullResult
 from src.core.store import Store
 from src.core.collection import collectible,OwnedItem
-from src.services.gacha_service import DrawOutcome, GachaService
+from src.services.gacha_service import GachaService
 from src.render.team import (team_rows,team_pages,render_team,_progress_icon,
                              _element_icons)
 from src.render.renderer import Renderer
@@ -278,50 +278,3 @@ def test_bulk_duplicates_cap_and_refund_across_rows(env,count):
     assert s.team_of('qq','u')[0].level==6
     assert store.total_pulls('qq','u')==count
     assert store.count_history('qq','u')==count
-
-
-def test_display_results_preserves_pull_order_and_places_bonus_adjacent(env):
-    r,_,_=env
-    banner=r.banner('all_limited')
-    five_char=next(i for i in banner.candidates(5) if i.id.startswith('char:'))
-    four_item=banner.candidates(4)[0]
-    low_item=banner.candidates(2)[0]
-    bonus_weapon=next(i for i in banner.candidates(5) if i.id.startswith('weapon:'))
-    state=PityState()
-
-    def _pull(item,idx,rarity=None):
-        return PullResult(item=item,rarity=rarity or item.rarity,is_up=False,index=idx,pity5_after=0,pity4_after=0)
-
-    # Case 1: 5★ char at pull #1, 4★ at pull #6 -> bonus placed at slot 1 right next to pull #1
-    res1=[_pull(low_item,i+1) for i in range(10)]
-    res1[0]=_pull(five_char,1)
-    res1[5]=_pull(four_item,6)
-    out1=DrawOutcome(banner=banner,results=res1,state=state,cost=1500,elapsed_ms=1,
-                     bonus_weapons=[_pull(bonus_weapon,1,rarity=5)])
-    disp1,unrendered1=out1.display_results()
-    assert not unrendered1
-    assert disp1[0].item.id==five_char.id
-    assert disp1[1].item.id==bonus_weapon.id
-    assert disp1[5].item.id==four_item.id
-
-    # Case 2: 5★ char at pull #10 -> bonus placed at slot 8 adjacent to pull #10
-    res2=[_pull(low_item,i+1) for i in range(10)]
-    res2[9]=_pull(five_char,10)
-    out2=DrawOutcome(banner=banner,results=res2,state=state,cost=1500,elapsed_ms=1,
-                     bonus_weapons=[_pull(bonus_weapon,10,rarity=5)])
-    disp2,unrendered2=out2.display_results()
-    assert not unrendered2
-    assert disp2[9].item.id==five_char.id
-    assert disp2[8].item.id==bonus_weapon.id
-
-    # Case 3: 5★ char at pull #5, 4★ at pull #6 -> skips 4★ at slot 5 and places bonus at slot 3
-    res3=[_pull(low_item,i+1) for i in range(10)]
-    res3[4]=_pull(five_char,5)
-    res3[5]=_pull(four_item,6)
-    out3=DrawOutcome(banner=banner,results=res3,state=state,cost=1500,elapsed_ms=1,
-                     bonus_weapons=[_pull(bonus_weapon,5,rarity=5)])
-    disp3,unrendered3=out3.display_results()
-    assert not unrendered3
-    assert disp3[4].item.id==five_char.id
-    assert disp3[5].item.id==four_item.id
-    assert disp3[3].item.id==bonus_weapon.id

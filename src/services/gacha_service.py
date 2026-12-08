@@ -50,7 +50,7 @@ class DrawOutcome:
         return [r for r in self.results if r.rarity == 4]
 
     def display_results(self) -> tuple[list[PullResult], list[PullResult]]:
-        """把同步附赠的 5★ 武器融入多连结果卡面（就近替换同行低星填充位，保持抽取顺序观感），返回 (用于出图的列表, 未能放入卡面的附赠武器)。"""
+        """把同步附赠的 5★ 武器融入多连结果卡面（替换同行低星填充位），返回 (用于出图的列表, 未能放入卡面的附赠武器)。"""
         display = list(self.results)
         unrendered: list[PullResult] = []
         if not self.bonus_weapons:
@@ -60,14 +60,7 @@ class DrawOutcome:
         for bonus in self.bonus_weapons:
             row_start = ((max(1, bonus.index) - 1) // 10) * 10
             row_end = min(len(display), row_start + 10)
-            char_slot = max(row_start, min(row_end - 1, bonus.index - 1))
-            candidates: list[int] = []
-            for dist in range(1, 10):
-                if char_slot + dist < row_end:
-                    candidates.append(char_slot + dist)
-                if char_slot - dist >= row_start:
-                    candidates.append(char_slot - dist)
-            slot = next((i for i in candidates if display[i].rarity <= 3), None)
+            slot = next((i for i in range(row_end - 1, row_start - 1, -1) if display[i].rarity <= 3), None)
             if slot is None:
                 slot = next((i for i in range(len(display) - 1, -1, -1) if display[i].rarity <= 3), None)
             if slot is not None:

@@ -1525,6 +1525,22 @@ class Renderer:
             draw.text((cx+w*0.29,y),str(15 if rarity == 4 else 30) if row == 0 else "1",
                       font=self.font(max(10,int(18*scale))),fill="white",anchor="mm",stroke_width=2,stroke_fill="black")
 
+    @staticmethod
+    def _centered_result_slots(results: Sequence[PullResult]) -> list[PullResult]:
+        """5★占正中央，4★占中央两侧，低星从外侧向内填充。"""
+        count = len(results)
+        five_slots = [5, 4, 6, 3, 7, 2, 8, 1, 9, 0]
+        four_slots = [4, 6, 3, 7, 2, 8, 1, 9, 0, 5]
+        low_slots = [0, 9, 1, 8, 2, 7, 3, 6, 4, 5]
+        preferences = {5: five_slots, 4: four_slots, 3: low_slots, 2: low_slots}
+        slots: list[PullResult | None] = [None] * count
+        ranked = sorted(enumerate(results), key=lambda pair: (-pair[1].rarity, pair[0]))
+        for _source, result in ranked:
+            preferred = preferences[max(2, min(5, result.rarity))]
+            target = next(index for index in preferred if index < count and slots[index] is None)
+            slots[target] = result
+        return [result for result in slots if result is not None]
+
     # ------------------------------------------------------------------
     # 顶部 / 右下角装饰
     # ------------------------------------------------------------------
@@ -1829,8 +1845,8 @@ class Renderer:
         if count <= 0:
             # 空结果只返回背景（调用方本不该走到这里，但不能抛异常）。
             return canvas.convert("RGB")
-        # 严格按抽卡顺序从左到右排布，不再按星级重排居中。
-        arranged = list(results)[:count]
+        # 第一阶段只校准十个独立底版。高星仅决定居中次序、底色和辉光，不改变几何。
+        arranged = self._centered_result_slots(list(results)[:count])
         geometry = [foundation_geometry(i, arranged[i].rarity, window=count) for i in range(count)]
         # 相邻色带紧密拼接，只留清晰的斜向黑分隔线，还原实机紧凑扇面节奏。
         border_overlap = 0.0

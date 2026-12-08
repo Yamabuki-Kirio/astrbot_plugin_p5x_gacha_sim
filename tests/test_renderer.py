@@ -347,13 +347,67 @@ def test_new_character_badge_changes_only_new_results(registry, renderer):
     assert plain.tobytes() != marked.tobytes()
 
 
-def test_high_rarity_is_centered_without_changing_geometry(registry, renderer):
-    """星级会改变底色与辉光，但只能重新分配固定卡位，不能改变几何。"""
-    results = _mixed(registry)
-    changed = [_r(result.item, 2, index=i + 1) for i, result in enumerate(results)]
-    arranged = renderer._centered_result_slots(results)
-    assert arranged[5].rarity == max(result.rarity for result in results)
-    assert renderer.render_ten(results).tobytes() != renderer.render_ten(changed).tobytes()
+def test_render_ten_and_multi_preserve_draw_order(registry, renderer, monkeypatch):
+    """十连及多排批量结果图严格按抽卡顺序从左到右排布，不再按星级重排居中。"""
+    banner = registry.banner("char_limited")
+    five = list(banner.pool[5])
+    four = list(banner.pool[4])
+    two = list(banner.pool[2])
+    picks = [
+        five[0],
+        two[0],
+        four[0],
+        two[1 % len(two)],
+        two[2 % len(two)],
+        two[3 % len(two)],
+        two[4 % len(two)],
+        two[5 % len(two)],
+        two[6 % len(two)],
+        five[-1],
+    ]
+    results = [_r(item, item.rarity, up=(i == 0), index=i + 1) for i, item in enumerate(picks)]
+    all_low = [_r(item, 2, index=i + 1) for i, item in enumerate(picks)]
+
+    captured: list[tuple[list, list[PullResult]]] = []
+    original = renderer._high_star_backlight
+
+    def capture(canvas, geometries, arranged, scale):
+        captured.append((list(geometries), list(arranged)))
+        original(canvas, geometries, arranged, scale)
+
+    monkeypatch.setattr(renderer, "_high_star_backlight", capture)
+    rendered = renderer.render_ten(results)
+    assert len(captured) == 1
+    geometries, arranged = captured[0]
+    assert [result.item.id for result in arranged] == [result.item.id for result in results]
+    assert [result.index for result in arranged] == list(range(1, 11))
+    assert all(geometries[i].quad[0][0] < geometries[i + 1].quad[0][0] for i in range(9))
+    assert all(0 <= x < DESIGN_W and 0 <= y < DESIGN_H for geo in geometries for x, y in geo.quad)
+    assert geometries[0].height > geometries[2].height > geometries[1].height
+    assert geometries[9].height == geometries[0].height
+
+    monkeypatch.setattr(renderer, "_high_star_backlight", original)
+    assert rendered.tobytes() != renderer.render_ten(list(reversed(results))).tobytes()
+    assert rendered.tobytes() != renderer.render_ten(all_low).tobytes()
+
+    row1 = [_r(five[0], 5, up=True, index=1)] + [
+        _r(two[i % len(two)], 2, index=i + 2) for i in range(9)
+    ]
+    row2 = [_r(two[i % len(two)], 2, index=11 + i) for i in range(9)] + [
+        _r(five[-1], 5, index=20)
+    ]
+    multi_results = row1 + row2
+    captured.clear()
+    monkeypatch.setattr(renderer, "_high_star_backlight", capture)
+    multi_image = renderer.render_multi(multi_results, summary="20连抽 · 顺序测试")
+    assert multi_image.size == (DESIGN_W, 88 + DESIGN_H * 2)
+    assert len(captured) == 2
+    assert [result.item.id for result in captured[0][1]] == [result.item.id for result in row1]
+    assert [result.index for result in captured[0][1]] == list(range(1, 11))
+    assert captured[0][0][0].height > captured[0][0][9].height
+    assert [result.item.id for result in captured[1][1]] == [result.item.id for result in row2]
+    assert [result.index for result in captured[1][1]] == list(range(11, 21))
+    assert captured[1][0][9].height > captured[1][0][0].height
 
 
 def test_foundation_size_increases_with_rarity():

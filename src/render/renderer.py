@@ -1599,6 +1599,26 @@ class Renderer:
                              Image.Resampling.LANCZOS)
         canvas.alpha_composite(layer, (round(x - layer.width * .52), max(0, round(y - layer.height * .32))))
 
+    def _refund_card_sticker(self, canvas: Image.Image, x: float, y: float, bonus: int, scale: float) -> None:
+        """在触发满阶重复返还的卡面左上角绘制 P5X 金边斜切 `+N抽` 角标。"""
+        if bonus <= 0:
+            return
+        self._draw_slanted_gold_tag(
+            canvas,
+            f"+{bonus}抽",
+            height=max(20, round(30 * scale)),
+            font_size=max(12, round(18 * scale)),
+            skew=max(4, round(7 * scale)),
+            pad_l=max(10, round(15 * scale)),
+            pad_r=max(8, round(11 * scale)),
+            accent_w=max(5, round(7 * scale)),
+            shadow_offset=max(2, round(3 * scale)),
+            line_w=max(1, round(1.8 * scale)),
+            stroke_w=max(1, round(1.5 * scale)),
+            anchor_x=x,
+            anchor_y=y,
+        )
+
     def _share_badge(self, canvas: Image.Image, scale: float) -> None:
         draw = ImageDraw.Draw(canvas)
         # 位置与截图一致：右下角、卡片下方留白处。
@@ -1776,6 +1796,72 @@ class Renderer:
             return ""
         return f"满阶重复返还 {overflow_bonus} 抽"
 
+    def _draw_slanted_gold_tag(
+        self,
+        canvas: Image.Image,
+        text: str,
+        *,
+        height: int,
+        font_size: int,
+        skew: int,
+        pad_l: int,
+        pad_r: int,
+        accent_w: int,
+        shadow_offset: int,
+        line_w: int,
+        stroke_w: int,
+        right_x: int | None = None,
+        top_y: int = 0,
+        anchor_x: float | None = None,
+        anchor_y: float | None = None,
+    ) -> int:
+        """绘制 P5X 暗底金边斜切角标/提示条，返回占据宽度。"""
+        if not text:
+            return 0
+        font = self.font(font_size)
+        is_rgba = canvas.mode == "RGBA"
+        overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
+        text_w = draw.textlength(text, font=font)
+        bw = round(text_w) + pad_l + pad_r
+        bh = height
+        if right_x is not None:
+            bx = max(16, right_x - bw)
+            by = top_y
+        else:
+            bx = max(4, min(canvas.width - bw - 4, round((anchor_x or 0) - bw * 0.25)))
+            by = max(2, min(canvas.height - bh - 4, round((anchor_y or 0) - bh * 0.30)))
+        draw.polygon(
+            [(bx + skew + shadow_offset, by + shadow_offset), (bx + bw + shadow_offset, by + shadow_offset),
+             (bx + bw - skew + shadow_offset, by + bh + shadow_offset), (bx + shadow_offset, by + bh + shadow_offset)],
+            fill=(0, 0, 0, 170),
+        )
+        draw.polygon(
+            [(bx + skew, by), (bx + bw, by), (bx + bw - skew, by + bh), (bx, by + bh)],
+            fill=(10, 14, 30, 240),
+        )
+        draw.polygon(
+            [(bx + skew, by), (bx + skew + accent_w, by), (bx + accent_w, by + bh), (bx, by + bh)],
+            fill=(255, 206, 86, 255),
+        )
+        draw.line([(bx + skew, by), (bx + bw, by)], fill=(255, 218, 118, 230), width=line_w)
+        draw.line([(bx, by + bh), (bx + bw - skew, by + bh)], fill=(255, 196, 66, 180), width=line_w)
+        draw.text(
+            (bx + pad_l, by + bh // 2),
+            text,
+            font=font,
+            fill=(255, 234, 154, 255),
+            anchor="lm",
+            stroke_width=stroke_w,
+            stroke_fill=(8, 10, 20, 225),
+        )
+        if is_rgba:
+            canvas.alpha_composite(overlay)
+        else:
+            composited = Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB")
+            canvas.paste(composited)
+        return bw
+
     def _draw_refund_badge(
         self,
         canvas: Image.Image,
@@ -1788,51 +1874,21 @@ class Renderer:
     ) -> int:
         """在右上角或批量头栏绘制 P5X 斜切金边返还提示条，返回占据宽度。"""
         text = self._refund_badge_text(overflow_bonus)
-        if not text:
-            return 0
-        skew = 12
-        font = self.font(font_size)
-        is_rgba = canvas.mode == "RGBA"
-        overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        draw = ImageDraw.Draw(overlay)
-        text_w = draw.textlength(text, font=font)
-        pad_l, pad_r = 34, 24
-        bw = round(text_w) + pad_l + pad_r
-        bx = max(16, right_x - bw)
-        by = top_y
-        bh = height
-        draw.polygon(
-            [(bx + skew + 4, by + 4), (bx + bw + 4, by + 4),
-             (bx + bw - skew + 4, by + bh + 4), (bx + 4, by + bh + 4)],
-            fill=(0, 0, 0, 165),
-        )
-        draw.polygon(
-            [(bx + skew, by), (bx + bw, by),
-             (bx + bw - skew, by + bh), (bx, by + bh)],
-            fill=(10, 14, 30, 238),
-        )
-        draw.polygon(
-            [(bx + skew, by), (bx + skew + 12, by),
-             (bx + 12, by + bh), (bx, by + bh)],
-            fill=(255, 206, 86, 255),
-        )
-        draw.line([(bx + skew, by), (bx + bw, by)], fill=(255, 214, 110, 220), width=2)
-        draw.line([(bx, by + bh), (bx + bw - skew, by + bh)], fill=(255, 196, 66, 170), width=2)
-        draw.text(
-            (bx + pad_l, by + bh // 2),
+        return self._draw_slanted_gold_tag(
+            canvas,
             text,
-            font=font,
-            fill=(255, 232, 152, 255),
-            anchor="lm",
-            stroke_width=1,
-            stroke_fill=(8, 10, 20, 220),
+            height=height,
+            font_size=font_size,
+            skew=12,
+            pad_l=34,
+            pad_r=24,
+            accent_w=12,
+            shadow_offset=4,
+            line_w=2,
+            stroke_w=1,
+            right_x=right_x,
+            top_y=top_y,
         )
-        if is_rgba:
-            canvas.alpha_composite(overlay)
-        else:
-            composited = Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB")
-            canvas.paste(composited)
-        return bw
 
     # ------------------------------------------------------------------
     # 对外接口
@@ -1942,6 +1998,9 @@ class Renderer:
                 if result.is_new:
                     left, top = geo.quad[0]
                     self._new_sticker(canvas, left * scale, top * scale, scale)
+                elif getattr(result, "overflow_bonus", 0) > 0:
+                    left, top = geo.quad[0]
+                    self._refund_card_sticker(canvas, left * scale, top * scale, result.overflow_bonus, scale)
         if show_user_panel:
             self._user_panel(canvas, user_name, footer, avatar)
         if batch_label:
@@ -1994,6 +2053,7 @@ class Renderer:
         avatar=None,
         summary="",
         overflow_bonus: int = 0,
+        row_overflow_bonuses: Sequence[int] | None = None,
     ):
         """1至100抽按至多十张一行（最多10排）合成单图。"""
         if not 1 <= len(results) <= 100:
@@ -2027,9 +2087,15 @@ class Renderer:
             end_no = min((page + 1) * 10, len(results))
             span = f"第{start_no}抽" if start_no == end_no else f"第{start_no}—{end_no}抽"
             label = f"第{page+1}/{pages}组 · {span}"
-            row = self.render_ten(results[page*10:(page+1)*10], banner,
+            row_slice = results[page*10:(page+1)*10]
+            if row_overflow_bonuses is not None and page < len(row_overflow_bonuses):
+                row_bonus = max(0, int(row_overflow_bonuses[page]))
+            else:
+                row_bonus = sum(max(0, getattr(r, "overflow_bonus", 0)) for r in row_slice)
+            row = self.render_ten(row_slice, banner,
                                   user_name=user_name, footer=footer, avatar=avatar,
-                                  batch_label=label, show_user_panel=(page == pages - 1))
+                                  batch_label=label, show_user_panel=(page == pages - 1),
+                                  overflow_bonus=row_bonus)
             canvas.paste(row, (0, header_height + page * DESIGN_H))
         return canvas
 
@@ -2084,6 +2150,8 @@ class Renderer:
         self._blue_cutlines(canvas)
         if result.is_new:
             self._new_sticker(canvas, shifted.quad[0][0], shifted.quad[0][1], 1)
+        elif getattr(result, "overflow_bonus", 0) > 0:
+            self._refund_card_sticker(canvas, shifted.quad[0][0], shifted.quad[0][1], result.overflow_bonus, 1)
         self._single_nameplate(canvas, result)
         self._user_panel(canvas, user_name, footer, avatar)
         if overflow_bonus > 0:

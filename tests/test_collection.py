@@ -295,6 +295,8 @@ def test_four_star_overflow_gives_one_pull_and_five_star_gives_ten(env, monkeypa
     s.mechanics=FixedResults([char4,char4,char4,wep4,wep4,char5,wep5,low,low,low])
     out=s.draw('qq','u',banner,10)
     assert out.overflow_bonus==25 and out.remaining==25
+    assert [r.overflow_bonus for r in out.results]==[1,1,1,1,1,10,10,0,0,0]
+    assert out.row_overflow_bonuses()==[25]
 
     for _ in range(7):store.add_owned('qq','chained4',char4)
     cursor=[0]
@@ -311,5 +313,7 @@ def test_four_star_overflow_gives_one_pull_and_five_star_gives_ten(env, monkeypa
     assert len(chained.results)==43
     assert [res.index for res in chained.results]==list(range(1,44))
     assert chained.overflow_bonus==3
+    assert chained.row_overflow_bonuses()==[1,1,0,1,0]
+    assert sum(chained.row_overflow_bonuses())==chained.overflow_bonus
     assert chained.remaining==0
     assert store.total_pulls('qq','chained4')==43

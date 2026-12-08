@@ -69,6 +69,27 @@ class DrawOutcome:
                 unrendered.append(bonus)
         return display, unrendered
 
+    def row_overflow_bonuses(
+        self,
+        display: list[PullResult] | None = None,
+        unrendered: list[PullResult] | None = None,
+    ) -> list[int]:
+        """按每 10 抽一排汇总各排触发的满阶重复返还抽数（与出图卡片位置保持一致）。"""
+        if display is None or unrendered is None:
+            display, unrendered = self.display_results()
+        pages = (len(display) + 9) // 10
+        if pages <= 0:
+            return []
+        per_row = [0] * pages
+        for slot_idx, result in enumerate(display):
+            if result.overflow_bonus > 0:
+                per_row[slot_idx // 10] += result.overflow_bonus
+        for bonus in unrendered:
+            if bonus.overflow_bonus > 0:
+                row_idx = min(pages - 1, max(0, (max(1, bonus.index) - 1) // 10))
+                per_row[row_idx] += bonus.overflow_bonus
+        return per_row
+
 
 MAX_DRAW_ALL_PULLS = 100
 OVERFLOW_BONUS_BY_RARITY: dict[int, int] = {5: 10, 4: 1}
@@ -180,12 +201,14 @@ class GachaService:
                                 )
                             )
 
-                batch_granted = batch_results + batch_bonuses
-                batch_overflow = sum(
-                    overflow_bonus_for(r.item)
-                    for r in batch_granted
-                    if self.store.add_owned(platform_id, user_id, r.item)
-                )
+                batch_overflow = 0
+                for group in (batch_results, batch_bonuses):
+                    for idx, r in enumerate(group):
+                        if self.store.add_owned(platform_id, user_id, r.item):
+                            bonus = overflow_bonus_for(r.item)
+                            if bonus:
+                                group[idx] = replace(r, overflow_bonus=bonus)
+                                batch_overflow += bonus
                 total_drawn += to_draw
                 total_overflow += batch_overflow
                 remaining = remaining - to_draw + batch_overflow

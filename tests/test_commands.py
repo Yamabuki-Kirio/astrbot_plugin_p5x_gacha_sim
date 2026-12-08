@@ -450,9 +450,11 @@ def test_draw_all_four_star_one_pull_refunds_partial_row_and_single_pull(plugin,
     monkeypatch.setattr(plugin.service.mechanics,'pull_many',pull_many)
 
     labels=[]
+    row_bonuses=[]
     orig_render_ten=plugin.renderer.render_ten
     def spy_render_ten(results,banner,**kwargs):
         labels.append(kwargs.get('batch_label'))
+        row_bonuses.append(kwargs.get('overflow_bonus', 0))
         return orig_render_ten(results,banner,**kwargs)
     monkeypatch.setattr(plugin.renderer,'render_ten',spy_render_ten)
 
@@ -461,6 +463,7 @@ def test_draw_all_four_star_one_pull_refunds_partial_row_and_single_pull(plugin,
     with Image.open(io.BytesIO(output[0][0])) as image:
         assert image.size==(1920,88+873*5)
     assert labels[-1]=='第5/5组 · 第41抽'
+    assert row_bonuses==[1, 0, 0, 0, 0]
     assert plugin.store.total_pulls('qq','123')==41
     assert plugin.service.quota_of('qq','123').remaining==0
 

@@ -559,13 +559,19 @@ class P5XGachaPlugin(Star):
         summary = (f"{count}连抽 · 5★×{len(outcome.five_stars)}{bonus_part} · 4★×{len(outcome.four_stars)}"
                    f" · 满阶返还{outcome.overflow_bonus}抽 · 全部结算值")
         rendered_any = False
+        row_bonuses = outcome.row_overflow_bonuses(display, unrendered)
         for offset in range(0, count, 100):
             batch_display = display[offset:offset + 100]
             batch_raw = outcome.results[offset:offset + 100]
             batch_summary = summary if count <= 100 else f"{summary} · 第{offset+1}—{offset+len(batch_raw)}抽"
+            row_start_idx = offset // 10
+            row_end_idx = (offset + len(batch_display) + 9) // 10
+            batch_row_bonuses = row_bonuses[row_start_idx:row_end_idx]
+            batch_overflow = sum(batch_row_bonuses) if count > 100 else outcome.overflow_bonus
             chain = await self._render(lambda: self.renderer.render_multi(
                 batch_display, banner, user_name=display_name(event), avatar=avatar,
-                footer=footer, summary=batch_summary, overflow_bonus=outcome.overflow_bonus))
+                footer=footer, summary=batch_summary, overflow_bonus=batch_overflow,
+                row_overflow_bonuses=batch_row_bonuses))
             if chain:
                 rendered_any = True
                 yield event.chain_result(chain)

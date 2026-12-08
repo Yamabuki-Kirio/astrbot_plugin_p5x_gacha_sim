@@ -34,6 +34,7 @@ class PullResult:
     pity5_after: int
     pity4_after: int
     is_new: bool = False
+    overflow_bonus: int = 0
 
     @property
     def stars(self) -> str:

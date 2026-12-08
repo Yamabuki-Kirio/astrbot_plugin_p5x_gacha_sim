@@ -548,3 +548,51 @@ def test_partial_row_centering_and_single_card_batch_label(registry, renderer, m
     img11 = renderer.render_multi(eleven, summary="11连抽")
     assert img11.size == (DESIGN_W, 88 + DESIGN_H * 2)
     assert labels == ["第1/2组 · 第1—10抽", "第2/2组 · 第11抽"]
+
+
+def test_per_row_refund_badge_and_card_refund_sticker(registry, renderer):
+    from dataclasses import replace
+    from PIL import ImageChops
+
+    banner = registry.banner("char_limited")
+    five = list(banner.pool[5])[0]
+    four = list(banner.pool[4])[0]
+    two = list(banner.pool[2])[0]
+
+    plain_30 = (
+        [_r(four, 4, index=1)]
+        + [_r(two, 2, index=i + 2) for i in range(19)]
+        + [_r(five, 5, index=21)]
+        + [_r(two, 2, index=i + 22) for i in range(9)]
+    )
+    refund_30 = list(plain_30)
+    refund_30[0] = replace(plain_30[0], overflow_bonus=1)
+    refund_30[20] = replace(plain_30[20], overflow_bonus=10)
+
+    plain_img = renderer.render_multi(plain_30, summary="30连抽 · 测试")
+    badged_img = renderer.render_multi(refund_30, summary="30连抽 · 测试", overflow_bonus=11)
+
+    # 第 1 排（第1—10抽）触发了 1 抽返还 → 右上角绘制「满阶重复返还 1 抽」
+    assert ImageChops.difference(
+        plain_img.crop((DESIGN_W - 420, 88, DESIGN_W, 88 + 90)),
+        badged_img.crop((DESIGN_W - 420, 88, DESIGN_W, 88 + 90)),
+    ).getbbox() is not None
+    # 第 2 排（第11—20抽）未触发返还 → 右上角与无返还图完全一致
+    assert ImageChops.difference(
+        plain_img.crop((DESIGN_W - 420, 88 + DESIGN_H, DESIGN_W, 88 + DESIGN_H + 90)),
+        badged_img.crop((DESIGN_W - 420, 88 + DESIGN_H, DESIGN_W, 88 + DESIGN_H + 90)),
+    ).getbbox() is None
+    # 第 3 排（第21—30抽）触发了 10 抽返还 → 右上角绘制「满阶重复返还 10 抽」
+    assert ImageChops.difference(
+        plain_img.crop((DESIGN_W - 420, 88 + DESIGN_H * 2, DESIGN_W, 88 + DESIGN_H * 2 + 90)),
+        badged_img.crop((DESIGN_W - 420, 88 + DESIGN_H * 2, DESIGN_W, 88 + DESIGN_H * 2 + 90)),
+    ).getbbox() is not None
+
+    # 触发返还的卡面左上角会绘制 +N抽 角标（ten 与 single 均生效）
+    card_plain = renderer.render_ten(plain_30[:10])
+    card_badged = renderer.render_ten(refund_30[:10])
+    assert card_plain.tobytes() != card_badged.tobytes()
+
+    single_plain = renderer.render_single(plain_30[0])
+    single_badged = renderer.render_single(refund_30[0])
+    assert single_plain.tobytes() != single_badged.tobytes()

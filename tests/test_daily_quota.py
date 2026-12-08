@@ -283,20 +283,36 @@ def test_multi_draw_cannot_spend_future_duplicate_rewards(env,monkeypatch):
         with pytest.raises(ValueError):s.draw('qq','u',r.banner('char_all_limited'),invalid)
 
 def test_draw_all_chains_refunds_and_caps_at_max_pulls(env, monkeypatch):
+    from dataclasses import replace
+    from src.core.mechanics import PullResult
+
     r, store, s, _ = env
     banner = r.banner('char_all_limited')
+    five = r.item('char:KOTONE')
+    four_char = next(i for i in r.items.values() if i.id.startswith('char:') and i.rarity == 4)
+    four_wep = next(i for i in r.items.values() if i.id.startswith('weapon:') and i.rarity == 4)
+    low = banner.candidates(2)[0]
 
-    # 1. 从 40 抽开始：第一轮返还 10 抽 → 自动续抽 10 → 第二轮再返还 10 抽 → 自动续抽至 60 抽收手
-    s.daily_pulls = 40
-    refund_schedule = [1, 0] + [0] * 38 + [1] + [0] * 9
-    idx = [0]
-    def scheduled_owned(*args):
-        i = idx[0]
-        idx[0] += 1
-        return refund_schedule[i] if i < len(refund_schedule) else 0
-    # 屏蔽附赠武器对 add_owned 调用次数的影响
+    # 屏蔽附赠武器对返还测试的干扰
     monkeypatch.setattr(s.mechanics, 'pick_bonus_weapon', lambda *a, **kw: None)
-    monkeypatch.setattr(store, 'add_owned', scheduled_owned)
+
+    def make_pull_many(pick_fn):
+        cursor = [0]
+        def _pull(b, state, count, **kw):
+            batch = []
+            for local_idx in range(1, count + 1):
+                cursor[0] += 1
+                it = pick_fn(cursor[0])
+                batch.append(PullResult(it, it.rarity, False, local_idx, 0, 0))
+            return batch, replace(state, pulls=state.pulls + count,
+                                 totals={**state.totals, b.id: state.total_of(b.id) + count})
+        return _pull
+
+    # 1. 5★ 满阶返还 10 抽：40 抽起 → 第 1 抽返还 10 抽 → 续抽至 50 → 第 41 抽再返还 10 抽 → 续抽至 60 抽收手
+    for _ in range(7):
+        store.add_owned('qq', 'chained', five)
+    s.daily_pulls = 40
+    monkeypatch.setattr(s.mechanics, 'pull_many', make_pull_many(lambda idx: five if idx in (1, 41) else low))
     outcome = s.draw_all('qq', 'chained', banner)
     assert len(outcome.results) == 60
     assert [res.index for res in outcome.results] == list(range(1, 61))
@@ -304,9 +320,27 @@ def test_draw_all_chains_refunds_and_caps_at_max_pulls(env, monkeypatch):
     assert outcome.remaining == 0
     assert store.total_pulls('qq', 'chained') == 60
 
-    # 2. 无限返还防死循环保护：17 抽不断返还，单次 /抽卡 上限 100 抽（10排），余下返还保留在今日额度
+    # 2. 4★ 满阶返还 1 抽：40 抽起，前 40 抽中 3 个满阶 4★（+3 抽）→ 续抽 3 抽再中 1 个满阶 4★（+1 抽）→ 共 44 抽收手
+    for _ in range(7):
+        store.add_owned('qq', 'chained4', four_char)
+        store.add_owned('qq', 'chained4', four_wep)
+    s.daily_pulls = 40
+    monkeypatch.setattr(
+        s.mechanics, 'pull_many',
+        make_pull_many(lambda idx: four_char if idx in (5, 18, 33) else (four_wep if idx == 42 else low)),
+    )
+    outcome4 = s.draw_all('qq', 'chained4', banner)
+    assert len(outcome4.results) == 44
+    assert [res.index for res in outcome4.results] == list(range(1, 45))
+    assert outcome4.overflow_bonus == 4
+    assert outcome4.remaining == 0
+    assert store.total_pulls('qq', 'chained4') == 44
+
+    # 3. 无限返还防死循环保护：5★ 不断返还，单次 /抽卡 上限 100 抽（10排），余下返还保留在今日额度
+    for _ in range(7):
+        store.add_owned('qq', 'u', five)
     s.daily_pulls = 17
-    monkeypatch.setattr(store, 'add_owned', lambda *args: 1)
+    monkeypatch.setattr(s.mechanics, 'pull_many', make_pull_many(lambda idx: five))
     capped = s.draw_all('qq', 'u', banner)
     assert len(capped.results) == 100
     assert [res.index for res in capped.results] == list(range(1, 101))

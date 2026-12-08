@@ -71,6 +71,12 @@ class DrawOutcome:
 
 
 MAX_DRAW_ALL_PULLS = 100
+OVERFLOW_BONUS_BY_RARITY: dict[int, int] = {5: 10, 4: 1}
+
+
+def overflow_bonus_for(item: Item) -> int:
+    """满阶（已达 6/6）重复获得时返还的抽数：5★ 返还 10 抽，4★ 返还 1 抽。"""
+    return OVERFLOW_BONUS_BY_RARITY.get(item.rarity, 0)
 
 
 class GachaService:
@@ -176,8 +182,10 @@ class GachaService:
 
                 batch_granted = batch_results + batch_bonuses
                 batch_overflow = sum(
-                    self.store.add_owned(platform_id, user_id, r.item) for r in batch_granted
-                ) * 10
+                    overflow_bonus_for(r.item)
+                    for r in batch_granted
+                    if self.store.add_owned(platform_id, user_id, r.item)
+                )
                 total_drawn += to_draw
                 total_overflow += batch_overflow
                 remaining = remaining - to_draw + batch_overflow
@@ -259,12 +267,13 @@ class GachaService:
             if self.record_history:
                 self.store.add_history(platform_id, user_id, banner.id, [(item.id, item.name, 5, False)])
             overflow = self.store.add_owned(platform_id, user_id, item)
+            bonus = overflow_bonus_for(item) if overflow else 0
             self.store.save_state(
                 platform_id, user_id, banner.pity_group, state.with_total(banner.id, total - banner.selector_at))
-            if overflow:
+            if bonus:
                 quota = self.quota_of(platform_id, user_id)
-                self.store.save_daily(platform_id, user_id, quota.day, quota.used, quota.bonus+10, quota.signed)
-            return item.name + ("（满阶重复，返还10抽）" if overflow else "")
+                self.store.save_daily(platform_id, user_id, quota.day, quota.used, quota.bonus + bonus, quota.signed)
+            return item.name + (f"（满阶重复，返还{bonus}抽）" if bonus else "")
 
     # ------------------------------------------------------------------
     # 文案
@@ -286,7 +295,7 @@ class GachaService:
         return "、".join(f"{name} ×{n}" if n > 1 else name for name, n in counts.items())
 
     def format_ten(self, outcome: DrawOutcome) -> str:
-        label = {10: "十连", 20: "二十连", 30: "三十连", 40: "四十连", 50: "五十连"}.get(len(outcome.results), f"{len(outcome.results)}抽")
+        label = {1: "单抽", 10: "十连", 20: "二十连", 30: "三十连", 40: "四十连", 50: "五十连"}.get(len(outcome.results), f"{len(outcome.results)}抽")
         lines = [f"【{outcome.banner.name}】{label}结果"]
         for index, result in enumerate(outcome.results, 1):
             lines.append(f"{index:>2}. {self.format_result_line(result)}")

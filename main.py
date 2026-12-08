@@ -535,18 +535,25 @@ class P5XGachaPlugin(Star):
         footer = self._footer(banner, outcome.state, total, outcome.remaining)
         display, unrendered = outcome.display_results()
         if count <= 10:
-            chain = await self._render(lambda: self.renderer.render_ten(
-                display, banner, user_name=display_name(event), avatar=avatar, footer=footer,
-                overflow_bonus=outcome.overflow_bonus))
+            if count == 1:
+                chain = await self._render(lambda: self.renderer.render_single(
+                    outcome.results[0], banner, user_name=display_name(event), avatar=avatar, footer=footer,
+                    overflow_bonus=outcome.overflow_bonus))
+                fallback_text = self.service.format_single(outcome)
+            else:
+                chain = await self._render(lambda: self.renderer.render_ten(
+                    display, banner, user_name=display_name(event), avatar=avatar, footer=footer,
+                    overflow_bonus=outcome.overflow_bonus))
+                fallback_text = self.service.format_ten(outcome)
             if chain:
                 yield event.chain_result(chain)
                 if unrendered:
                     names = self.service.format_bonus_names(unrendered)
                     yield event.plain_result(f"🎁 出金同步获得 5★ 武器：{names}（已收录至队伍）")
-                if outcome.overflow_bonus:
+                if outcome.overflow_bonus and (not requested_all or outcome.remaining > 0):
                     yield event.plain_result(f"满阶重复返还 {outcome.overflow_bonus} 抽，已加入今日额度；当前剩余 {outcome.remaining} 抽。")
             else:
-                yield event.plain_result(self.service.format_ten(outcome) + f"\n累计{total}抽 · 今日剩余 {outcome.remaining} 抽")
+                yield event.plain_result(fallback_text + f"\n累计{total}抽 · 今日剩余 {outcome.remaining} 抽")
             return
         bonus_part = f" + 同步武器×{len(outcome.bonus_weapons)}" if outcome.bonus_weapons else ""
         summary = (f"{count}连抽 · 5★×{len(outcome.five_stars)}{bonus_part} · 4★×{len(outcome.four_stars)}"

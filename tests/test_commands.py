@@ -394,23 +394,84 @@ def test_draw_all_split_images_and_partial_last_row(plugin,monkeypatch):
 
 def test_draw_all_chains_refunds_into_six_row_single_image(plugin,monkeypatch):
     import io
+    from dataclasses import replace
     from PIL import Image
+    from src.core.mechanics import PullResult
+
+    five = plugin.registry.item('char:KOTONE')
+    low = plugin.registry.banner('char_all_limited').candidates(2)[0]
+    for _ in range(7):
+        plugin.store.add_owned('qq', '123', five)
     plugin.service.daily_pulls=40
     plugin.config['enable_rendering']=True
     module=sys.modules[type(plugin).__module__]
     monkeypatch.setattr(module,'avatar_bytes',lambda event:None)
     monkeypatch.setattr(plugin.service.mechanics,'pick_bonus_weapon',lambda *a,**kw:None)
     calls=[0]
-    def owned(*args):
-        calls[0]+=1
-        return 1 if calls[0] in (1, 41) else 0
-    monkeypatch.setattr(plugin.store,'add_owned',owned)
+    def pull_many(banner,state,count):
+        batch=[]
+        for local_idx in range(1,count+1):
+            calls[0]+=1
+            it=five if calls[0] in (1, 41) else low
+            batch.append(PullResult(it,it.rarity,False,local_idx,0,0))
+        return batch,replace(state,pulls=state.pulls+count,totals={**state.totals,banner.id:state.total_of(banner.id)+count})
+    monkeypatch.setattr(plugin.service.mechanics,'pull_many',pull_many)
     output=run(plugin.direct_draw_all(Event('/抽卡 全角色池'),'全角色池'))
     assert len(output)==1 and len(output[0])==1
     with Image.open(io.BytesIO(output[0][0])) as image:
         assert image.size==(1920,88+873*6)
     assert plugin.store.total_pulls('qq','123')==60
     assert plugin.service.quota_of('qq','123').remaining==0
+
+
+def test_draw_all_four_star_one_pull_refunds_partial_row_and_single_pull(plugin,monkeypatch):
+    import io
+    from dataclasses import replace
+    from PIL import Image
+    from src.core.mechanics import PullResult
+
+    four = plugin.registry.item('char:LUCE')
+    low = plugin.registry.banner('char_all_limited').candidates(2)[0]
+    for _ in range(7):
+        plugin.store.add_owned('qq', '123', four)
+    plugin.service.daily_pulls=40
+    plugin.config['enable_rendering']=True
+    module=sys.modules[type(plugin).__module__]
+    monkeypatch.setattr(module,'avatar_bytes',lambda event:None)
+    monkeypatch.setattr(plugin.service.mechanics,'pick_bonus_weapon',lambda *a,**kw:None)
+    calls=[0]
+    def pull_many(banner,state,count):
+        batch=[]
+        for local_idx in range(1,count+1):
+            calls[0]+=1
+            it=four if calls[0]==1 else low
+            batch.append(PullResult(it,it.rarity,False,local_idx,0,0))
+        return batch,replace(state,pulls=state.pulls+count,totals={**state.totals,banner.id:state.total_of(banner.id)+count})
+    monkeypatch.setattr(plugin.service.mechanics,'pull_many',pull_many)
+
+    labels=[]
+    orig_render_ten=plugin.renderer.render_ten
+    def spy_render_ten(results,banner,**kwargs):
+        labels.append(kwargs.get('batch_label'))
+        return orig_render_ten(results,banner,**kwargs)
+    monkeypatch.setattr(plugin.renderer,'render_ten',spy_render_ten)
+
+    output=run(plugin.direct_draw_all(Event('/抽卡')))
+    assert len(output)==1 and len(output[0])==1
+    with Image.open(io.BytesIO(output[0][0])) as image:
+        assert image.size==(1920,88+873*5)
+    assert labels[-1]=='第5/5组 · 第41抽'
+    assert plugin.store.total_pulls('qq','123')==41
+    assert plugin.service.quota_of('qq','123').remaining==0
+
+    class SoloEvent(Event):
+        def get_sender_id(self):return 'solo'
+
+    plugin.service.daily_pulls=1
+    output_solo=run(plugin.direct_draw_all(SoloEvent('/抽卡')))
+    assert len(output_solo)==1 and len(output_solo[0])==1
+    with Image.open(io.BytesIO(output_solo[0][0])) as solo_img:
+        assert solo_img.size==(1200,905)
 
 
 def test_fifty_draw_renders_single_five_row_composite_image(plugin,monkeypatch):

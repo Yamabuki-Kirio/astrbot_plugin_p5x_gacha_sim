@@ -31,6 +31,7 @@ def env(tmp_path):
 @pytest.mark.parametrize('prefix,rarity',[('char:',4),('char:',5),('weapon:',4),('weapon:',5)])
 def test_first_seven_copies_and_only_excess_reward(env,prefix,rarity):
     r,store,s=env; item=next(i for i in r.items.values() if i.id.startswith(prefix) and i.rarity==rarity)
+    expected=10 if rarity==5 else 1
     s.mechanics=FixedResults([item]); banner=r.banner('char_all_limited')
     for n in range(7):
         result=s.draw('qq','u',banner,1)
@@ -40,10 +41,10 @@ def test_first_seven_copies_and_only_excess_reward(env,prefix,rarity):
         assert owned[0].maxed==(n==6)
         assert result.overflow_bonus==0 and result.remaining==9-n
     result=s.draw('qq','u',banner,1)
-    assert result.overflow_bonus==10 and result.remaining==12
+    assert result.overflow_bonus==expected and result.remaining==2+expected
     assert s.team_of('qq','u')[0].copies==7 and s.team_of('qq','u')[0].level==6
     result=s.draw('qq','u',banner,1)
-    assert result.overflow_bonus==10 and result.remaining==21
+    assert result.overflow_bonus==expected and result.remaining==1+expected*2
     assert store.total_pulls('qq','u')==9 and store.count_history('qq','u')==9
 
 
@@ -278,3 +279,37 @@ def test_bulk_duplicates_cap_and_refund_across_rows(env,count):
     assert s.team_of('qq','u')[0].level==6
     assert store.total_pulls('qq','u')==count
     assert store.count_history('qq','u')==count
+
+
+def test_four_star_overflow_gives_one_pull_and_five_star_gives_ten(env, monkeypatch):
+    r,store,s=env
+    banner=r.banner('all_limited')
+    char4=next(i for i in r.items.values() if i.id.startswith('char:') and i.rarity==4)
+    wep4=next(i for i in r.items.values() if i.id.startswith('weapon:') and i.rarity==4)
+    char5=next(i for i in r.items.values() if i.id.startswith('char:') and i.rarity==5)
+    wep5=next(i for i in r.items.values() if i.id.startswith('weapon:') and i.rarity==5)
+    low=banner.candidates(2)[0]
+    for it in (char4,wep4,char5,wep5):
+        for _ in range(7):store.add_owned('qq','u',it)
+    monkeypatch.setattr(s.mechanics,'pick_bonus_weapon',lambda *a,**kw:None)
+    s.mechanics=FixedResults([char4,char4,char4,wep4,wep4,char5,wep5,low,low,low])
+    out=s.draw('qq','u',banner,10)
+    assert out.overflow_bonus==25 and out.remaining==25
+
+    for _ in range(7):store.add_owned('qq','chained4',char4)
+    cursor=[0]
+    def pull_chained(b,state,count):
+        batch=[]
+        for local_idx in range(1,count+1):
+            cursor[0]+=1
+            it=char4 if cursor[0] in (1,15,39) else low
+            batch.append(PullResult(it,it.rarity,False,local_idx,0,0))
+        return batch,replace(state,pulls=state.pulls+count,totals={**state.totals,b.id:state.total_of(b.id)+count})
+    s.daily_pulls=40
+    s.mechanics=type('Seq',(),{'pull_many':staticmethod(pull_chained)})()
+    chained=s.draw_all('qq','chained4',banner)
+    assert len(chained.results)==43
+    assert [res.index for res in chained.results]==list(range(1,44))
+    assert chained.overflow_bonus==3
+    assert chained.remaining==0
+    assert store.total_pulls('qq','chained4')==43

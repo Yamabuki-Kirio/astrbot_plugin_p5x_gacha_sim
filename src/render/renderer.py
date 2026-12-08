@@ -1527,11 +1527,31 @@ class Renderer:
 
     @staticmethod
     def _centered_result_slots(results: Sequence[PullResult]) -> list[PullResult]:
-        """5★占正中央，4★占中央两侧，低星从外侧向内填充。"""
+        """5★占正中央，4★占中央两侧，低星从外侧向内填充；不足十张时按当前排长居中。"""
         count = len(results)
-        five_slots = [5, 4, 6, 3, 7, 2, 8, 1, 9, 0]
-        four_slots = [4, 6, 3, 7, 2, 8, 1, 9, 0, 5]
-        low_slots = [0, 9, 1, 8, 2, 7, 3, 6, 4, 5]
+        if count <= 1:
+            return list(results)
+        if count == 10:
+            five_slots = [5, 4, 6, 3, 7, 2, 8, 1, 9, 0]
+            four_slots = [4, 6, 3, 7, 2, 8, 1, 9, 0, 5]
+            low_slots = [0, 9, 1, 8, 2, 7, 3, 6, 4, 5]
+        else:
+            center = count // 2
+            five_slots = [center]
+            for offset in range(1, count):
+                if center - offset >= 0:
+                    five_slots.append(center - offset)
+                if center + offset < count:
+                    five_slots.append(center + offset)
+            four_slots = list(five_slots)
+            low_slots = []
+            lo, hi = 0, count - 1
+            while lo <= hi:
+                low_slots.append(lo)
+                if lo != hi:
+                    low_slots.append(hi)
+                lo += 1
+                hi -= 1
         preferences = {5: five_slots, 4: four_slots, 3: low_slots, 2: low_slots}
         slots: list[PullResult | None] = [None] * count
         ranked = sorted(enumerate(results), key=lambda pair: (-pair[1].rarity, pair[0]))
@@ -1754,9 +1774,7 @@ class Renderer:
     def _refund_badge_text(overflow_bonus: int) -> str:
         if overflow_bonus <= 0:
             return ""
-        if overflow_bonus == 10:
-            return "触发保底返还了十抽"
-        return f"触发保底返还了 {overflow_bonus} 抽"
+        return f"满阶重复返还 {overflow_bonus} 抽"
 
     def _draw_refund_badge(
         self,
@@ -2005,7 +2023,10 @@ class Renderer:
             summary_font = self.font(summary_size)
         draw.text((64, 42), summary, font=summary_font, fill=(242, 245, 255), anchor="lm")
         for page in range(pages):
-            label = f"第{page+1}/{pages}组 · 第{page*10+1}—{min((page+1)*10, len(results))}抽"
+            start_no = page * 10 + 1
+            end_no = min((page + 1) * 10, len(results))
+            span = f"第{start_no}抽" if start_no == end_no else f"第{start_no}—{end_no}抽"
+            label = f"第{page+1}/{pages}组 · {span}"
             row = self.render_ten(results[page*10:(page+1)*10], banner,
                                   user_name=user_name, footer=footer, avatar=avatar,
                                   batch_label=label, show_user_panel=(page == pages - 1))

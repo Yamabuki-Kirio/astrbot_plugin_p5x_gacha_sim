@@ -478,8 +478,9 @@ def test_render_multi_up_to_fifty_pulls_and_refund_badge(registry, renderer):
     from PIL import ImageChops
 
     assert renderer._refund_badge_text(0) == ""
-    assert renderer._refund_badge_text(10) == "触发保底返还了十抽"
-    assert renderer._refund_badge_text(20) == "触发保底返还了 20 抽"
+    assert renderer._refund_badge_text(1) == "满阶重复返还 1 抽"
+    assert renderer._refund_badge_text(10) == "满阶重复返还 10 抽"
+    assert renderer._refund_badge_text(20) == "满阶重复返还 20 抽"
 
     base = _mixed(registry)
     fifty = [base[i % len(base)] for i in range(50)]
@@ -487,7 +488,7 @@ def test_render_multi_up_to_fifty_pulls_and_refund_badge(registry, renderer):
     badged_50 = renderer.render_multi(fifty, summary="50连抽 · 测试", overflow_bonus=10)
     assert plain_50.size == (DESIGN_W, 88 + DESIGN_H * 5)
     assert badged_50.size == (DESIGN_W, 88 + DESIGN_H * 5)
-    # 顶栏右侧绘制了「触发保底返还了十抽」提示条，像素发生明显变化且下方卡片区不受影响
+    # 顶栏右侧绘制了「满阶重复返还 10 抽」提示条，像素发生明显变化且下方卡片区不受影响
     top_diff = ImageChops.difference(
         plain_50.crop((DESIGN_W - 420, 0, DESIGN_W, 88)),
         badged_50.crop((DESIGN_W - 420, 0, DESIGN_W, 88)),
@@ -515,3 +516,35 @@ def test_render_multi_up_to_fifty_pulls_and_refund_badge(registry, renderer):
         plain_1.crop((800, 0, 1200, 90)),
         badged_1.crop((800, 0, 1200, 90)),
     ).getbbox() is not None
+
+
+def test_partial_row_centering_and_single_card_batch_label(registry, renderer, monkeypatch):
+    banner = registry.banner("char_limited")
+    five = list(banner.pool[5])[0]
+    four = list(banner.pool[4])[0]
+    two = list(banner.pool[2])[0]
+
+    three_with_five = [_r(five, 5, index=1), _r(two, 2, index=2), _r(two, 2, index=3)]
+    arranged_3_five = renderer._centered_result_slots(three_with_five)
+    assert arranged_3_five[1].rarity == 5
+
+    three_with_four = [_r(four, 4, index=1), _r(two, 2, index=2), _r(two, 2, index=3)]
+    arranged_3_four = renderer._centered_result_slots(three_with_four)
+    assert arranged_3_four[1].rarity == 4
+
+    five_cards = [_r(five, 5, index=1)] + [_r(two, 2, index=i + 2) for i in range(4)]
+    assert renderer._centered_result_slots(five_cards)[2].rarity == 5
+
+    ten_cards = [_r(five, 5, index=1)] + [_r(two, 2, index=i + 2) for i in range(9)]
+    assert renderer._centered_result_slots(ten_cards)[5].rarity == 5
+
+    eleven = [_r(two, 2, index=i + 1) for i in range(11)]
+    labels = []
+    original = renderer.render_ten
+    def spy(results, banner_arg=None, **kwargs):
+        labels.append(kwargs.get("batch_label"))
+        return original(results, banner_arg, **kwargs)
+    monkeypatch.setattr(renderer, "render_ten", spy)
+    img11 = renderer.render_multi(eleven, summary="11连抽")
+    assert img11.size == (DESIGN_W, 88 + DESIGN_H * 2)
+    assert labels == ["第1/2组 · 第1—10抽", "第2/2组 · 第11抽"]

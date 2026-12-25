@@ -1092,5 +1092,20 @@
     "persona": "千镜的余冕",
     "release_order": 57,
     "status": "verified"
+  },
+  {
+    "id": "char:ELIZABETH",
+    "name": "伊莉莎白",
+    "name_cn": "伊莉莎白",
+    "name_jp": "エリザベス",
+    "name_en": "Elizabeth",
+    "rarity": 5,
+    "element": "万能",
+    "position": "自律",
+    "limited": true,
+    "codename": "ELIZABETH",
+    "persona": "复数人格面具",
+    "release_order": 58,
+    "status": "verified"
   }
 ]

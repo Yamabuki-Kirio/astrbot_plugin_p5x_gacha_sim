@@ -1,7 +1,7 @@
 [
   {
     "id": "char_limited",
-    "name": "限定角色契约·平野亚兰·凛华",
+    "name": "限定角色契约·伊莉莎白",
     "kind": "character",
     "pity_group": "char",
     "cost": 150,
@@ -19,9 +19,21 @@
       "5": 80,
       "4": 10
     },
-    "soft_pity": [{"start": 51, "end": 60, "increment": 0.0103}, {"start": 61, "end": 79, "increment": 0.0445}],
+    "soft_pity": [
+      {
+        "start": 51,
+        "end": 60,
+        "increment": 0.0103
+      },
+      {
+        "start": 61,
+        "end": 79,
+        "increment": 0.0445
+      }
+    ],
     "pool": {
       "5": [
+        "char:ELIZABETH",
         "char:JOKER·Starlight",
         "char:ANRI·Radiance",
         "char:RIDDLE",
@@ -125,7 +137,7 @@
     },
     "rate_up": {
       "5": [
-        "char:ANRI·Radiance"
+        "char:ELIZABETH"
       ],
       "4": [
         "char:LEON",
@@ -158,7 +170,18 @@
       "5": 80,
       "4": 10
     },
-    "soft_pity": [{"start": 51, "end": 60, "increment": 0.0103}, {"start": 61, "end": 79, "increment": 0.0445}],
+    "soft_pity": [
+      {
+        "start": 51,
+        "end": 60,
+        "increment": 0.0103
+      },
+      {
+        "start": 61,
+        "end": 79,
+        "increment": 0.0445
+      }
+    ],
     "selector_at": 300,
     "pool": {
       "5": [
@@ -272,7 +295,7 @@
   },
   {
     "id": "weapon_limited",
-    "name": "限定武器契约·爵士锋刃",
+    "name": "限定武器契约·群青的指引",
     "kind": "weapon",
     "pity_group": "weapon",
     "cost": 100,
@@ -290,9 +313,16 @@
       "5": 70,
       "4": 10
     },
-    "soft_pity": [{"start": 51, "end": 69, "increment": 0.05}],
+    "soft_pity": [
+      {
+        "start": 51,
+        "end": 69,
+        "increment": 0.05
+      }
+    ],
     "pool": {
       "5": [
+        "weapon:ELIZABETH-weapon5-1",
         "weapon:JOKER·Starlight-weapon5-1",
         "weapon:NAVI-weapon5-1",
         "weapon:CHORD-weapon5-1",
@@ -363,6 +393,7 @@
         "weapon:MONA-weapon5-1"
       ],
       "4": [
+        "weapon:ELIZABETH-weapon4-1",
         "weapon:NAVI-weapon4-1",
         "weapon:FUKA-weapon4-1",
         "weapon:YUKI-weapon4-1",
@@ -473,7 +504,7 @@
     },
     "rate_up": {
       "5": [
-        "weapon:JOKER·Starlight-weapon5-1"
+        "weapon:ELIZABETH-weapon5-1"
       ],
       "4": [
         "weapon:PUPPET·Wavecatcher-weapon4-1",
@@ -505,9 +536,16 @@
       "5": 70,
       "4": 10
     },
-    "soft_pity": [{"start": 51, "end": 69, "increment": 0.05}],
+    "soft_pity": [
+      {
+        "start": 51,
+        "end": 69,
+        "increment": 0.05
+      }
+    ],
     "pool": {
       "5": [
+        "weapon:ELIZABETH-weapon5-1",
         "weapon:NAVI-weapon5-1",
         "weapon:CHORD-weapon5-1",
         "weapon:AEGIS-weapon5-1",
@@ -578,6 +616,7 @@
         "weapon:MONA-weapon5-1"
       ],
       "4": [
+        "weapon:ELIZABETH-weapon4-1",
         "weapon:NAVI-weapon4-1",
         "weapon:FUKA-weapon4-1",
         "weapon:YUKI-weapon4-1",

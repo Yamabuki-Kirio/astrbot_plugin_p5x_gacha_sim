@@ -978,5 +978,19 @@
     "rarity": 3,
     "owner": "片山久未",
     "status": "verified"
+  },
+  {
+    "id": "weapon:ELIZABETH-weapon5-1",
+    "name": "群青的指引",
+    "rarity": 5,
+    "owner": "伊莉莎白",
+    "status": "verified"
+  },
+  {
+    "id": "weapon:ELIZABETH-weapon4-1",
+    "name": "动武的心得",
+    "rarity": 4,
+    "owner": "伊莉莎白",
+    "status": "verified"
   }
 ]

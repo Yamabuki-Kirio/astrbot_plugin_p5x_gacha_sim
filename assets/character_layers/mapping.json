@@ -619,5 +619,14 @@
       "clipboard-character",
       "clipboard-persona"
     ]
+  },
+  "char:ELIZABETH": {
+    "front": "lihui-guaidao-elizabeth.png",
+    "back": "Texture-update-elizabeth-elevator.png",
+    "name": "伊莉莎白",
+    "source": [
+      "https://lufel.net/en/character/elizabeth/",
+      "Elizabeth-Elevator.png"
+    ]
   }
 }

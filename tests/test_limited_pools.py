@@ -139,7 +139,7 @@ def test_hard_pity_rules_are_inherited(registry,pool,hard):
 def test_star_ryuji_removed_from_all_pools_and_can_be_restored(registry,tmp_path):
     import shutil,json
     excluded='char:SKULL·Starlight'
-    assert len(registry.limited_characters())==38
+    assert len(registry.limited_characters())==39
     assert registry.resolve(excluded) is None
     assert registry.resolve('target:'+excluded) is None
     for banner in registry.enabled_banners():
@@ -149,8 +149,22 @@ def test_star_ryuji_removed_from_all_pools_and_can_be_restored(registry,tmp_path
     shutil.copytree(source,tmp_path/'data')
     (tmp_path/'data/excluded_characters.json').write_text('[]',encoding='utf-8')
     restored=Registry.load(tmp_path/'data')
-    assert len(restored.limited_characters())==39
+    assert len(restored.limited_characters())==40
     assert restored.resolve('星舞龙司').id=='target:'+excluded
+
+
+def test_elizabeth_character_weapons_aliases_and_art(registry):
+    import json
+    for alias in ('伊莉莎白','伊丽莎白','傻白','电梯小姐','ELIZABETH','Elizabeth','엘리자베스','エリザベス'):
+        assert registry.resolve(alias).id=='target:char:ELIZABETH'
+    weapon=registry.resolve('武器 伊丽莎白')
+    assert weapon.id=='target:weapon:ELIZABETH-weapon5-1'
+    assert weapon.rate_up[5][0].name=='群青的指引'
+    assert registry.item('weapon:ELIZABETH-weapon4-1').name=='动武的心得'
+    assert registry.banner('char_limited').rate_up[5][0].id=='char:ELIZABETH'
+    assert registry.banner('weapon_limited').rate_up[5][0].id=='weapon:ELIZABETH-weapon5-1'
+    mapping=json.loads((Path(__file__).resolve().parents[1]/'assets/character_layers/mapping.json').read_text(encoding='utf-8'))
+    assert mapping['char:ELIZABETH']['name']=='伊莉莎白'
 
 
 def test_hamuko_is_shiomi_not_montagne_in_target_weapon_and_art(registry):
